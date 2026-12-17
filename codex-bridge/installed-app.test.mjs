@@ -231,6 +231,17 @@ test('installed Electron shows distinct activity buttons, clears one completion 
     await expectRows([['Build check', 'working']]);
     await expectIconStyles();
     const home = await renderer.evaluate('sprites[0].pos');
+    const geometry = () => renderer.evaluate(`(() => {
+      const sprite = sprites[0], area = PRIMARY_AREA, pos = sprite.pos;
+      return {
+        area: { left: area.x, top: area.y, right: area.x + area.width, bottom: area.y + area.height },
+        body: {
+          left: pos.x + sprite.sideAllow, right: pos.x + sprite.size - sprite.sideAllow,
+          top: pos.y, feet: pos.y + sprite.height,
+        },
+      };
+    })()`);
+    const near = (a, b) => Math.abs(a - b) <= 1;
     const openPetMenu = () => renderer.evaluate(`(() => {
       const hit = document.querySelector('.pet-hit');
       const rect = hit.getBoundingClientRect();
@@ -269,11 +280,27 @@ test('installed Electron shows distinct activity buttons, clears one completion 
       assert.equal(result.corner, corner);
       assert.notDeepEqual(result.pos, before);
       assert.equal(result.open, false, 'selecting a corner must close the menu');
+      // The body edge and the feet (canvas top for upper corners) sit on the primary work area edge.
+      const { area, body } = await geometry();
+      const side = corner.endsWith('-left') ? 'left' : 'right';
+      const level = corner.startsWith('top-') ? 'top' : 'bottom';
+      assert.ok(near(body[side], area[side]), corner + ' must put the body edge on the work area edge');
+      assert.ok(near(body[level === 'top' ? 'top' : 'feet'], area[level]),
+        corner + ' must put the ' + (level === 'top' ? 'canvas top' : 'feet') + ' on the work area edge');
     }
     await openPetMenu();
     await renderer.evaluate(`[...document.querySelector('.dsh-pet-menu-column').children]
       .find((item) => item.firstChild.textContent === '回到初始位置').click()`);
     assert.deepEqual(await renderer.evaluate('sprites[0].pos'), home);
+    // Home keeps the configured margins from the configured corner.
+    const homeGeometry = await renderer.evaluate(`(() => {
+      const sprite = sprites[0], area = PRIMARY_AREA, position = sprite.pet.position;
+      return { pos: sprite.pos, marginX: position.marginX, marginY: position.marginY,
+        right: area.x + area.width - sprite.size, bottom: area.y + area.height - sprite.height };
+    })()`);
+    assert.ok(near(homeGeometry.pos.x, homeGeometry.right - homeGeometry.marginX) &&
+      near(homeGeometry.pos.y, homeGeometry.bottom - homeGeometry.marginY),
+      'home must keep the configured corner margins: ' + JSON.stringify(homeGeometry));
     await renderer.call('DOM.enable');
     await renderer.call('CSS.enable');
     const { root } = await renderer.call('DOM.getDocument');

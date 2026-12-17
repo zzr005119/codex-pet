@@ -442,10 +442,20 @@ class PetSprite {
     if (this.customPos) {
       x = this.customPos.rx * W - this.halfW;
       y = this.customPos.ry * H - this.halfH;
+    } else if (this.shortcutCorner) {
+      // 「移到角落」/快捷键：身体贴边，不叠加配置边距。落点取主屏抛掷边界的角点——与漫游/抛掷的
+      // 「身体不越界」同一口径：左右按命中盒贴边，下方脚底贴工作区底边；上方是画布顶边贴工作区顶边，
+      // 头顶留白留给跳跃、气泡等特效，再往上贴会被屏幕上沿切掉。
+      const limits = S.throwBoundsIn(
+        PRIMARY_AREA || { x: 0, y: 0, width: W, height: H }, this.size, this.sideAllow);
+      x = this.shortcutCorner.endsWith('-left') ? limits.minX : limits.maxX;
+      y = this.shortcutCorner.startsWith('top-')
+        ? limits.minY - this.size * CONFIG.topInsetRatio
+        : limits.maxY;
     } else {
       // 角落取主屏而不是外接矩形：不规则多屏布局下外接矩形的角落可能不属于任何显示器，
       // 配了该角落的宠物会开机即隐身。
-      const corner = this.shortcutCorner || this.pet.position.corner;
+      const corner = this.pet.position.corner;
       const anchor = S.anchorPixel({
         corner,
         // marginX/marginY 是配置里的绝对像素：页面级缩放已统一放大整窗，配置值不再乘 scale

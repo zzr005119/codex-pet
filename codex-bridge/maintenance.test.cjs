@@ -22,7 +22,8 @@ function makePet(customPos = null) {
   runInContext(shared + '\nconst S = PetShared;', context);
   const prototype = runInContext(sprite + '\nPetSprite.prototype', context);
   const pet = Object.assign(Object.create(prototype), {
-    size: 320, halfW: 160, halfH: 90,
+    // sideAllow mirrors the constructor: HIT_BOX.x0 / 640 × size.
+    size: 320, halfW: 160, halfH: 90, sideAllow: 100,
     pet: { position: { corner: 'bottom-right', marginX: 0, marginY: 60 } },
     customPos, dragState: { active: false }, throwRef: null, pos: { x: 0, y: 0 },
     stopThrow() {},
@@ -65,9 +66,11 @@ test('the corner shortcut anchors to the primary work area and keeps the configu
   assert.deepEqual(pet.pos, { x: 2840, y: 510 }, 'a pointer drag keeps control of the pet');
 
   pet.dragState.active = false;
+  // Corners sit on the primary throw bounds: the hit box edges (x ± 100) and the feet
+  // (y + 180) touch the work area, without the configured margins.
   for (const [corner, expected] of [
-    ['top-left', { x: 0, y: 60 }], ['top-right', { x: 1600, y: 60 }],
-    ['bottom-right', { x: 1600, y: 792 }], ['bottom-left', { x: 0, y: 792 }],
+    ['top-left', { x: -100, y: 0 }], ['top-right', { x: 1700, y: 0 }],
+    ['bottom-right', { x: 1700, y: 852 }], ['bottom-left', { x: -100, y: 852 }],
   ]) {
     pet.moveToCorner(corner);
     assert.deepEqual(pet.pos, expected);
@@ -75,9 +78,9 @@ test('the corner shortcut anchors to the primary work area and keeps the configu
 
   pet.moveToCorner('top-right');
   fixture.changePrimary(1280);
-  assert.deepEqual(pet.pos, { x: 960, y: 60 });
+  assert.deepEqual(pet.pos, { x: 1060, y: 0 });
   pet.goHome();
-  assert.deepEqual(pet.pos, { x: 960, y: 792 });
+  assert.deepEqual(pet.pos, { x: 960, y: 792 }, 'home keeps the configured margins');
 });
 
 test('the stage keeps its foot offset when the pointer becomes a drag and releases', () => {
